@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def get_relative_path(file_path: Path, root_dir: Path) -> Path:
@@ -54,6 +55,11 @@ environment variables:
         'document',
         help='Path to the Quarto document to render'
     )
+    parser.add_argument(
+        '--output-dir',
+        metavar='DIR',
+        help='Relative directory for copied output (defaults to QUARTO_RENDER_OUTPUT_DIR)'
+    )
     
     # Use parse_known_args to capture all unknown args as quarto options
     args, quarto_args = parser.parse_known_args()
@@ -61,7 +67,7 @@ environment variables:
     
     # Get environment variables
     project_dir_str = os.environ.get('QUARTO_RENDER_PROJECT_DIR')
-    output_dir_str = os.environ.get('QUARTO_RENDER_OUTPUT_DIR')
+    output_dir_str = args.output_dir or os.environ.get('QUARTO_RENDER_OUTPUT_DIR')
     
     if not project_dir_str:
         print("Error: environment variable QUARTO_RENDER_PROJECT_DIR is not set", file=sys.stderr)
@@ -69,7 +75,7 @@ environment variables:
         sys.exit(1)
     if not output_dir_str:
         print("Error: environment variable QUARTO_RENDER_OUTPUT_DIR is not set", file=sys.stderr)
-        print("Please set it to the relative path to the output directory of the template project", file=sys.stderr)
+        print("Set it to a relative output directory or pass --output-dir", file=sys.stderr)
         sys.exit(1)
     
     # Strip quotes from environment variables if present
@@ -149,12 +155,6 @@ environment variables:
         # Change to project directory
         os.chdir(project_dir)
         
-        # Remove existing output directory in project
-        project_output_dir = project_dir / output_dir_str
-        if project_output_dir.exists():
-            print(f"Removing existing '{output_dir_str}' in project directory")
-            shutil.rmtree(project_output_dir)
-        
         # Detect and activate virtual environment if present
         venv_activated = False
         venv_dirs = ['.venv', 'venv', '.env']
@@ -193,31 +193,27 @@ environment variables:
             
             print(f"Using Python virtual environment: {venv_path}")
         
-        quarto_cmd = ['quarto', 'render', str(source_file_rel)] + args.quarto_args
-        print(f"Executing: {' '.join(quarto_cmd)}")
-        result = subprocess.run(quarto_cmd, env=env, capture_output=False)
-        
-        if result.returncode != 0:
-            print(f"Error: quarto render failed with exit code {result.returncode}", file=sys.stderr)
-            sys.exit(result.returncode)
-        
-        # Copy output back to original directory
-        if project_output_dir.exists():
-            dest_output_dir = source_dir / output_dir_str
-            print(f"Copying '{output_dir_str}' contents to '{dest_output_dir}' (overwriting existing files)")
-            
-            # Copy contents, overwriting existing files
-            if dest_output_dir.exists():
-                # Merge: copy tree with overwrite
+        # Give Quarto a fresh output location so it can preserve existing template output.
+        with TemporaryDirectory(prefix=".quarto-render-", dir=project_dir) as scratch:
+            project_output_dir = Path(scratch) / "output"
+            quarto_cmd = [
+                'quarto', 'render', str(source_file_rel),
+                '--output-dir', str(project_output_dir.relative_to(project_dir)),
+                *args.quarto_args,
+            ]
+            print(f"Executing: {' '.join(quarto_cmd)}")
+            result = subprocess.run(quarto_cmd, env=env, capture_output=False)
+
+            if result.returncode != 0:
+                print(f"Error: quarto render failed with exit code {result.returncode}", file=sys.stderr)
+                sys.exit(result.returncode)
+
+            if project_output_dir.exists():
+                dest_output_dir = source_dir / output_dir_str
+                print(f"Copying rendered output to '{dest_output_dir}' (overwriting existing files)")
                 shutil.copytree(project_output_dir, dest_output_dir, dirs_exist_ok=True)
             else:
-                # Fresh copy
-                shutil.copytree(project_output_dir, dest_output_dir)
-            
-            print(f"Copy succeeded; removing source '{output_dir_str}'")
-            shutil.rmtree(project_output_dir)
-        else:
-            print(f"No '{output_dir_str}' produced by quarto")
+                print("No output produced by quarto")
         
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)

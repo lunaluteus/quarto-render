@@ -8,7 +8,7 @@ A command line tool to let you render independent Quarto documents as if they we
 
 - Then `quarto render` is executed within the project directory.
 
-- Finally `quarto-render` moves the rendered output back to the current working directory, with respect to the output directory structure.
+- Finally `quarto-render` copies the rendered files from a temporary directory to the current working directory while preserving the output structure and any pre-existing template output.
 
 Python virtual environment in the specified Quarto project directory will be automatically detected and activated during rendering.
 
@@ -27,8 +27,9 @@ options:
   -r, --resources RESOURCE [RESOURCE ...]
                         Paths to resources (e.g., images or bibliography files) to copy alongside the document. Shell-expanded
                         paths are accepted, and the option can be used multiple times.
+  --output-dir DIR      Relative directory for copied output (defaults to QUARTO_RENDER_OUTPUT_DIR).
 
-unrecognized arguments are passed to quarto render.
+Unrecognized arguments are passed to quarto render.
 
 environment variables:
   QUARTO_RENDER_PROJECT_DIR     Path to the template Quarto project directory
