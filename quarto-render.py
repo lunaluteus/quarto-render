@@ -3,6 +3,8 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import ExitStack
+from errno import EEXIST, ENOENT, ENOTEMPTY
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -26,6 +28,14 @@ def get_relative_path(file_path: Path, root_dir: Path) -> Path:
         return file_path.relative_to(root_dir)
     except ValueError:
         raise ValueError(f"File '{file_path}' is outside the root directory '{root_dir}'")
+
+
+def remove_empty_directory(directory: Path):
+    try:
+        directory.rmdir()
+    except OSError as error:
+        if error.errno not in (ENOENT, ENOTEMPTY, EEXIST):
+            raise
 
 
 def main():
@@ -142,19 +152,27 @@ environment variables:
             print(f"Error: File '{rel_path}' already exists in project directory '{project_dir}'", file=sys.stderr)
             sys.exit(1)
     
-    # Copy all files (document and resources)
-    for rel_path in matches:
-        source_path = source_dir / rel_path
-        target_resource_path = project_dir / rel_path
-        # Create parent directories if needed
-        target_resource_path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"Copying '{source_path}' to '{target_resource_path}'")
-        shutil.copy2(source_path, target_resource_path)
-    
+    cleanup = ExitStack()
     try:
-        # Change to project directory
-        os.chdir(project_dir)
-        
+        for rel_path in matches:
+            source_path = source_dir / rel_path
+            target_resource_path = project_dir / rel_path
+            for relative_parent in reversed(Path(rel_path).parents[:-1]):
+                directory = project_dir / relative_parent
+                try:
+                    directory.mkdir()
+                except FileExistsError:
+                    if not directory.is_dir():
+                        raise
+                else:
+                    cleanup.callback(remove_empty_directory, directory)
+
+            print(f"Copying '{source_path}' to '{target_resource_path}'")
+            with source_path.open("rb") as source, target_resource_path.open("xb") as target:
+                cleanup.callback(target_resource_path.unlink, missing_ok=True)
+                shutil.copyfileobj(source, target)
+            shutil.copystat(source_path, target_resource_path)
+
         # Detect and activate virtual environment if present
         venv_activated = False
         venv_dirs = ['.venv', 'venv', '.env']
@@ -202,7 +220,7 @@ environment variables:
                 *args.quarto_args,
             ]
             print(f"Executing: {' '.join(quarto_cmd)}")
-            result = subprocess.run(quarto_cmd, env=env, capture_output=False)
+            result = subprocess.run(quarto_cmd, cwd=project_dir, env=env, capture_output=False)
 
             if result.returncode != 0:
                 print(f"Error: quarto render failed with exit code {result.returncode}", file=sys.stderr)
@@ -219,24 +237,7 @@ environment variables:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
     finally:
-        # Clean up: delete all copied files (document and resources) from project directory
-        print("Cleaning up copied files from project directory")
-        for rel_path in matches:
-            target_resource = project_dir / rel_path
-            if target_resource.exists() and target_resource.is_file():
-                print(f"Deleting '{rel_path}' from project directory")
-                target_resource.unlink()
-        
-        # Remove empty directories created during copy
-        for rel_path in matches:
-            target_dir = (project_dir / rel_path).parent
-            # Only remove if it's a subdirectory we created and it's now empty
-            if target_dir != project_dir and target_dir.exists() and not any(target_dir.iterdir()):
-                print(f"Removing empty directory '{target_dir.relative_to(project_dir)}'")
-                target_dir.rmdir()
-        
-        # Always return to original directory
-        os.chdir(orig_dir)
+        cleanup.close()
 
 
 if __name__ == '__main__':
