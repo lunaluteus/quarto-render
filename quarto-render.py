@@ -34,6 +34,7 @@ def main():
         usage='%(prog)s [-h] document [-r RESOURCE [RESOURCE ...]] [quarto options]',
         description="Render independent Quarto documents as if they were within a Quarto project.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,  # Forward Quarto's --output instead of matching --output-dir.
         epilog="""
 unrecognized arguments are passed to quarto render.
         
