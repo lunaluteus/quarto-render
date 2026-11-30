@@ -90,7 +90,11 @@ environment variables:
     orig_dir = Path.cwd()
     
     # Calculate relative path of source file from current directory
-    source_file_rel = get_relative_path(source_file, orig_dir)
+    try:
+        source_file_rel = get_relative_path(source_file, orig_dir)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
     source_dir = orig_dir
     
@@ -112,7 +116,11 @@ environment variables:
                 print(f"Warning: Resource '{resource}' is not a file, skipping", file=sys.stderr)
                 continue
 
-            rel_path = get_relative_path(resource_path, source_dir)
+            try:
+                rel_path = get_relative_path(resource_path, source_dir)
+            except ValueError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
 
             # Check if the file is inside the output directory
             try:
@@ -129,23 +137,35 @@ environment variables:
     matches.add(str(source_file_rel))
     
     # Check for collisions before copying any files
-    for rel_path in matches:
-        # Check for collision with existing files in project directory
+    for rel_path in sorted(matches):
+        # Check for collision with existing files (including broken symlinks) in project directory
         target_resource_path = project_dir / rel_path
-        if target_resource_path.exists():
+        if target_resource_path.exists() or target_resource_path.is_symlink():
             print(f"Error: File '{rel_path}' already exists in project directory '{project_dir}'", file=sys.stderr)
             sys.exit(1)
-    
-    # Copy all files (document and resources)
-    for rel_path in matches:
-        source_path = source_dir / rel_path
-        target_resource_path = project_dir / rel_path
-        # Create parent directories if needed
-        target_resource_path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"Copying '{source_path}' to '{target_resource_path}'")
-        shutil.copy2(source_path, target_resource_path)
-    
+
+    copied_files: list[Path] = []
+    created_dirs: list[Path] = []
+
     try:
+        # Copy all files (document and resources)
+        for rel_path in sorted(matches):
+            source_path = source_dir / rel_path
+            target_resource_path = project_dir / rel_path
+            # Record only newly created ancestor directories so pre-existing empty
+            # directories inside project_dir are preserved on cleanup.
+            missing_dirs: list[Path] = []
+            parent = target_resource_path.parent
+            while parent != project_dir and project_dir in parent.parents and not parent.exists():
+                missing_dirs.append(parent)
+                parent = parent.parent
+            if missing_dirs:
+                target_resource_path.parent.mkdir(parents=True, exist_ok=True)
+                created_dirs.extend(missing_dirs)
+            print(f"Copying '{source_path}' to '{target_resource_path}'")
+            shutil.copy2(source_path, target_resource_path)
+            copied_files.append(target_resource_path)
+
         # Change to project directory
         os.chdir(project_dir)
         
@@ -225,20 +245,17 @@ environment variables:
     finally:
         # Clean up: delete all copied files (document and resources) from project directory
         print("Cleaning up copied files from project directory")
-        for rel_path in matches:
-            target_resource = project_dir / rel_path
-            if target_resource.exists() and target_resource.is_file():
-                print(f"Deleting '{rel_path}' from project directory")
+        for target_resource in copied_files:
+            if target_resource.is_file() or target_resource.is_symlink():
+                print(f"Deleting '{target_resource.relative_to(project_dir)}' from project directory")
                 target_resource.unlink()
-        
-        # Remove empty directories created during copy
-        for rel_path in matches:
-            target_dir = (project_dir / rel_path).parent
-            # Only remove if it's a subdirectory we created and it's now empty
+
+        # Remove empty directories created during copy, deepest first
+        for target_dir in sorted(set(created_dirs), key=lambda p: len(p.parts), reverse=True):
             if target_dir != project_dir and target_dir.exists() and not any(target_dir.iterdir()):
                 print(f"Removing empty directory '{target_dir.relative_to(project_dir)}'")
                 target_dir.rmdir()
-        
+
         # Always return to original directory
         os.chdir(orig_dir)
 
