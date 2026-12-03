@@ -75,6 +75,12 @@ environment variables:
     # Use parse_known_args to capture all unknown args as quarto options
     args, quarto_args = parser.parse_known_args()
     args.quarto_args = quarto_args
+    output_to_stdout = any(
+        arg == "--output=-"
+        or (arg in ("--output", "-o") and quarto_args[index + 1:index + 2] == ["-"])
+        for index, arg in enumerate(quarto_args)
+    )
+    status_stream = sys.stderr if output_to_stdout else sys.stdout
     
     # Get environment variables
     project_dir_str = os.environ.get('QUARTO_RENDER_PROJECT_DIR')
@@ -173,7 +179,7 @@ environment variables:
                 else:
                     cleanup.callback(remove_empty_directory, directory)
 
-            print(f"Copying '{source_path}' to '{target_resource_path}'")
+            print(f"Copying '{source_path}' to '{target_resource_path}'", file=status_stream)
             with source_path.open("rb") as source, target_resource_path.open("xb") as target:
                 cleanup.callback(target_resource_path.unlink, missing_ok=True)
                 shutil.copyfileobj(source, target)
@@ -193,7 +199,7 @@ environment variables:
                     activate_script = venv_path / 'bin' / 'activate'
                 
                 if activate_script.exists():
-                    print(f"Detected Python virtual environment in project directory: {venv_dir}")
+                    print(f"Detected Python virtual environment in project directory: {venv_dir}", file=status_stream)
                     venv_activated = True
                     break
         
@@ -215,7 +221,7 @@ environment variables:
                 env['VIRTUAL_ENV'] = str(venv_path)
                 env.pop('PYTHONHOME', None)
             
-            print(f"Using Python virtual environment: {venv_path}")
+            print(f"Using Python virtual environment: {venv_path}", file=status_stream)
         
         # Give Quarto a fresh output location so it can preserve existing template output.
         with TemporaryDirectory(prefix=".quarto-render-", dir=project_dir) as scratch:
@@ -225,7 +231,7 @@ environment variables:
                 '--output-dir', str(project_output_dir.relative_to(project_dir)),
                 *args.quarto_args,
             ]
-            print(f"Executing: {' '.join(quarto_cmd)}")
+            print(f"Executing: {' '.join(quarto_cmd)}", file=status_stream)
             result = subprocess.run(quarto_cmd, cwd=project_dir, env=env, capture_output=False)
 
             if result.returncode != 0:
@@ -234,10 +240,10 @@ environment variables:
 
             if project_output_dir.exists():
                 dest_output_dir = source_dir / output_dir
-                print(f"Copying rendered output to '{dest_output_dir}' (overwriting existing files)")
+                print(f"Copying rendered output to '{dest_output_dir}' (overwriting existing files)", file=status_stream)
                 shutil.copytree(project_output_dir, dest_output_dir, dirs_exist_ok=True)
-            else:
-                print("No output produced by quarto")
+            elif not output_to_stdout:
+                print("No output produced by quarto", file=status_stream)
         
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
