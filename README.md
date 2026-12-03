@@ -36,6 +36,8 @@ environment variables:
   QUARTO_RENDER_OUTPUT_DIR      Output path relative to the current working directory
 ```
 
+The output directory is optional when writing to standard output with `--output -`.
+
 You might wish to add this tool to your system PATH for easier access.
 
 ### Resources and shell expansion

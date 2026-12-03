@@ -25,7 +25,7 @@ class QuartoRenderTest(unittest.TestCase):
         self.template_output = self.project / "_site" / "existing.html"
         self.template_output.write_text("template output", encoding="utf-8")
 
-    def run_renderer(self, *args, render, document="doc.qmd"):
+    def run_renderer(self, *args, render, document="doc.qmd", configure_output=True):
         main = runpy.run_path(str(SCRIPT))["main"]
         with (
             chdir(self.source),
@@ -38,6 +38,8 @@ class QuartoRenderTest(unittest.TestCase):
             redirect_stdout(StringIO()),
             redirect_stderr(StringIO()),
         ):
+            if not configure_output:
+                os.environ.pop("QUARTO_RENDER_OUTPUT_DIR", None)
             try:
                 main()
             except SystemExit as error:
@@ -70,6 +72,17 @@ class QuartoRenderTest(unittest.TestCase):
             return self.render_output(command, cwd, status=7)
 
         self.assertEqual(self.run_renderer(render=render), 7)
+        self.assertFalse((self.source / "_site").exists())
+        self.assert_template_is_clean()
+
+    def test_stdout_render_needs_no_output_directory(self):
+        def render(command, cwd, **kwargs):
+            self.assertEqual(command[-2:], ["--output", "-"])
+            return self.render_output(command, cwd)
+
+        self.assertEqual(
+            self.run_renderer("--output", "-", render=render, configure_output=False), 0
+        )
         self.assertFalse((self.source / "_site").exists())
         self.assert_template_is_clean()
 

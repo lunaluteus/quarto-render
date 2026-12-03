@@ -95,14 +95,14 @@ environment variables:
         print("Error: environment variable QUARTO_RENDER_PROJECT_DIR is not set", file=sys.stderr)
         print("Please set it to the path to your template Quarto project directory", file=sys.stderr)
         sys.exit(1)
-    if not output_dir_str:
+    if not output_dir_str and not output_to_stdout:
         print("Error: environment variable QUARTO_RENDER_OUTPUT_DIR is not set", file=sys.stderr)
         print("Set it to a relative output directory or pass --output-dir", file=sys.stderr)
         sys.exit(1)
     
     # Strip quotes from environment variables if present
     project_dir_str = project_dir_str.strip('"').strip("'")
-    output_dir = Path(output_dir_str.strip('"').strip("'"))
+    output_dir = Path(output_dir_str.strip('"').strip("'")) if output_dir_str else None
     
     # Validate source document
     source_file = Path(args.document).absolute()
@@ -149,7 +149,7 @@ environment variables:
                 parser.exit(1, f"Error: {error}\n")
 
             # A dedicated output folder may contain artifacts from previous renders.
-            if output_dir != Path(".") and rel_path.is_relative_to(output_dir):
+            if output_dir is not None and output_dir != Path(".") and rel_path.is_relative_to(output_dir):
                 print(f"Ignoring resource '{rel_path}' inside output directory", file=sys.stderr)
                 continue
 
@@ -240,7 +240,7 @@ environment variables:
                 print(f"Error: quarto render failed with exit code {result.returncode}", file=sys.stderr)
                 sys.exit(result.returncode)
 
-            if project_output_dir.exists():
+            if output_dir is not None and project_output_dir.exists():
                 dest_output_dir = source_dir / output_dir
                 print(f"Copying rendered output to '{dest_output_dir}' (overwriting existing files)", file=status_stream)
                 shutil.copytree(project_output_dir, dest_output_dir, dirs_exist_ok=True)
