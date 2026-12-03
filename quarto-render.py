@@ -30,8 +30,13 @@ def get_relative_path(file_path: Path, root_dir: Path) -> Path:
     except ValueError:
         raise ValueError(f"File '{resolved_path}' is outside the root directory '{root_dir}'") from None
 
-    if file_path.is_relative_to(root_dir) and ".." not in file_path.parts:
-        return file_path.relative_to(root_dir)
+    normalized_path = Path(os.path.normpath(file_path))
+    # A parent segment after a directory symlink can change which directory it names.
+    if normalized_path.is_relative_to(root_dir) and (
+        ".." not in file_path.parts
+        or normalized_path.parent.resolve() == file_path.parent.resolve()
+    ):
+        return normalized_path.relative_to(root_dir)
     return resolved_relative
 
 

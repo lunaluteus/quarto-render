@@ -118,7 +118,29 @@ class QuartoRenderTest(unittest.TestCase):
             self.assertFalse((cwd / "linked.qmd").is_symlink())
             return subprocess.CompletedProcess(command, 0)
 
-        self.assertEqual(self.run_renderer(document="linked.qmd", render=render), 0)
+        (self.source / "notes").mkdir()
+        for document in ("linked.qmd", "notes/../linked.qmd"):
+            with self.subTest(document=document):
+                self.assertEqual(self.run_renderer(document=document, render=render), 0)
+                self.assert_template_is_clean()
+
+    @unittest.skipIf(sys.platform == "win32", "Requires POSIX symlink traversal")
+    def test_parent_segment_after_directory_symlink_keeps_its_target(self):
+        other = self.source / "other"
+        (other / "notes").mkdir(parents=True)
+        (other / "doc.qmd").write_text("# Other document\n", encoding="utf-8")
+        try:
+            (self.source / "shortcut").symlink_to("other/notes", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks are unavailable")
+
+        def render(command, cwd, **kwargs):
+            self.assertEqual(Path(command[2]), Path("other/doc.qmd"))
+            self.assertEqual((cwd / "other/doc.qmd").read_text(encoding="utf-8"), "# Other document\n")
+            self.assertFalse((cwd / "doc.qmd").exists())
+            return subprocess.CompletedProcess(command, 0)
+
+        self.assertEqual(self.run_renderer(document="shortcut/../doc.qmd", render=render), 0)
         self.assert_template_is_clean()
 
     def test_output_alongside_document_keeps_requested_resource(self):
