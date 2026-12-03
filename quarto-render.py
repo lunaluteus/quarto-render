@@ -50,7 +50,7 @@ unrecognized arguments are passed to quarto render.
         
 environment variables:
   QUARTO_RENDER_PROJECT_DIR     Path to the template Quarto project directory
-  QUARTO_RENDER_OUTPUT_DIR      Relative path to the output directory of the template project
+  QUARTO_RENDER_OUTPUT_DIR      Output path relative to the current working directory
         """
     )
     

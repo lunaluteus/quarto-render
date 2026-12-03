@@ -2,7 +2,7 @@
 
 A command line tool to let you render independent Quarto documents as if they were within a Quarto project.
 
-- `quarto-render` will first ask you to provide a Quarto project directory and its associated output directory in environment variables.
+- Set `QUARTO_RENDER_PROJECT_DIR` to the template project. Set `QUARTO_RENDER_OUTPUT_DIR` to a path relative to your working directory, or pass `--output-dir`.
 
 - Once set up, executing `quarto-render` with a Quarto document path will copy the document to the specified project directory, along with any specified resources, with respect to their path relative to the current working directory.
 
@@ -33,7 +33,7 @@ Unrecognized arguments are passed to quarto render.
 
 environment variables:
   QUARTO_RENDER_PROJECT_DIR     Path to the template Quarto project directory
-  QUARTO_RENDER_OUTPUT_DIR      Relative path to the output directory of the template project
+  QUARTO_RENDER_OUTPUT_DIR      Output path relative to the current working directory
 ```
 
 You might wish to add this tool to your system PATH for easier access.
@@ -55,7 +55,7 @@ quarto-render slide.qmd -r img/a.jpg img/b.jpg -r references.bib
 Options not recognized by `quarto-render` are passed to Quarto:
 
 ```bash
-quarto-render slide.qmd -r img/* --toc --format revealjs
+quarto-render slide.qmd -r img/* --toc --to revealjs
 ```
 
 PowerShell and Command Prompt do not normally expand wildcards for native programs. In PowerShell, expand the files explicitly:
@@ -78,8 +78,8 @@ export QUARTO_RENDER_OUTPUT_DIR="_output"
 Or, on Windows Command Prompt:
 
 ```cmd
-set QUARTO_RENDER_PROJECT_DIR="C:\path\to\your\quarto\project"
-set QUARTO_RENDER_OUTPUT_DIR="_output"
+set "QUARTO_RENDER_PROJECT_DIR=C:\path\to\your\quarto\project"
+set "QUARTO_RENDER_OUTPUT_DIR=_output"
 ```
 
 You might wish to add them to your system environment variables.
