@@ -221,7 +221,7 @@ environment variables:
         with TemporaryDirectory(prefix=".quarto-render-", dir=project_dir) as scratch:
             project_output_dir = Path(scratch) / "output"
             quarto_cmd = [
-                'quarto', 'render', str(source_file_rel),
+                'quarto', 'render', os.path.join(".", source_file_rel),
                 '--output-dir', str(project_output_dir.relative_to(project_dir)),
                 *args.quarto_args,
             ]
