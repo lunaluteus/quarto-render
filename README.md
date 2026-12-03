@@ -6,7 +6,7 @@ A command line tool to let you render independent Quarto documents as if they we
 
 - Once set up, executing `quarto-render` with a Quarto document path will copy the document to the specified project directory, along with any specified resources, with respect to their path relative to the current working directory.
 
-- Then `quarto render` is executed within the project directory.
+- Then `quarto render` is executed within the project directory. The wrapper retains a `.quarto-render.lock` file there and reports an error if another invocation is already using the template.
 
 - Finally `quarto-render` copies the rendered files from a temporary directory to the current working directory while preserving the output structure and any pre-existing template output.
 

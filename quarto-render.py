@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 from contextlib import ExitStack
-from errno import EEXIST, ENOENT, ENOTEMPTY
+from errno import EACCES, EAGAIN, EEXIST, ENOENT, ENOTEMPTY
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -41,6 +41,25 @@ def remove_empty_directory(directory: Path):
     except OSError as error:
         if error.errno not in (ENOENT, ENOTEMPTY, EEXIST):
             raise
+
+
+def lock_project(project_dir: Path, cleanup: ExitStack):
+    # Keep one lock file per template so concurrent processes always lock the same file.
+    lock = cleanup.enter_context((project_dir / ".quarto-render.lock").open("a+b"))
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        if error.errno in (EACCES, EAGAIN):
+            raise RuntimeError(f"Another quarto-render is using template project '{project_dir}'.") from error
+        raise
 
 
 def main():
@@ -158,16 +177,14 @@ environment variables:
     # Add document to matches
     matches.add(str(source_file_rel))
     
-    # Check for collisions before copying any files
-    for rel_path in matches:
-        # Check for collision with existing files in project directory
-        target_resource_path = project_dir / rel_path
-        if target_resource_path.exists():
-            print(f"Error: File '{rel_path}' already exists in project directory '{project_dir}'", file=sys.stderr)
-            sys.exit(1)
-    
     cleanup = ExitStack()
     try:
+        lock_project(project_dir, cleanup)
+        # Check for collisions before copying any files.
+        for rel_path in matches:
+            if (project_dir / rel_path).exists():
+                raise FileExistsError(f"File '{rel_path}' already exists in project directory '{project_dir}'")
+
         for rel_path in matches:
             source_path = source_dir / rel_path
             target_resource_path = project_dir / rel_path

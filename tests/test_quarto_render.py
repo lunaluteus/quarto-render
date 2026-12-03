@@ -57,7 +57,9 @@ class QuartoRenderTest(unittest.TestCase):
 
     def assert_template_is_clean(self):
         self.assertEqual(self.template_output.read_text(encoding="utf-8"), "template output")
-        self.assertEqual(list(self.project.iterdir()), [self.project / "_site"])
+        self.assertEqual(
+            set(self.project.iterdir()), {self.project / "_site", self.project / ".quarto-render.lock"}
+        )
 
     def test_success_preserves_template_output_and_removes_staged_inputs(self):
         def render(command, cwd, **kwargs):
@@ -65,6 +67,23 @@ class QuartoRenderTest(unittest.TestCase):
 
         self.assertEqual(self.run_renderer(render=render), 0)
         self.assertEqual((self.source / "_site" / "doc.html").read_text(encoding="utf-8"), "fresh render")
+        self.assert_template_is_clean()
+
+    def test_template_rejects_a_second_render_until_the_first_finishes(self):
+        (self.source / "second.qmd").write_text("# Second\n", encoding="utf-8")
+
+        def second_render(command, cwd, **kwargs):
+            self.assertTrue((cwd / "second.qmd").is_file())
+            return subprocess.CompletedProcess(command, 0)
+
+        def first_render(command, cwd, **kwargs):
+            self.assertEqual(self.run_renderer(document="second.qmd", render=second_render), 1)
+            self.assertFalse((cwd / "second.qmd").exists())
+            self.assertTrue((cwd / "doc.qmd").exists())
+            return self.render_output(command, cwd)
+
+        self.assertEqual(self.run_renderer(render=first_render), 0)
+        self.assertEqual(self.run_renderer(document="second.qmd", render=second_render), 0)
         self.assert_template_is_clean()
 
     def test_failure_discards_partial_output_and_removes_staged_inputs(self):
