@@ -129,9 +129,29 @@ class QuartoRenderTest(unittest.TestCase):
             self.assertEqual(resource.read_text(encoding="utf-8"), "resource data")
             return self.render_output(command, cwd)
 
-        self.assertEqual(self.run_renderer("-r", "resource.txt", "--output-dir", ".", render=render), 0)
-        self.assertTrue((self.source / "doc.html").is_file())
-        self.assert_template_is_clean()
+        for output in (".", str(self.source)):
+            with self.subTest(output=output):
+                self.assertEqual(self.run_renderer("-r", "resource.txt", "--output-dir", output, render=render), 0)
+                self.assertTrue((self.source / "doc.html").is_file())
+                self.assert_template_is_clean()
+
+    def test_output_path_aliases_exclude_previous_output_from_resources(self):
+        (self.source / "subdir").mkdir()
+        previous_output = self.source / "_site" / "existing.html"
+        previous_output.parent.mkdir()
+        previous_output.write_text("previous output", encoding="utf-8")
+
+        def render(command, cwd, **kwargs):
+            return self.render_output(command, cwd)
+
+        for output in ("_site", str(previous_output.parent), "subdir/../_site"):
+            with self.subTest(output=output):
+                self.assertEqual(
+                    self.run_renderer("-r", "_site/existing.html", "--output-dir", output, render=render), 0
+                )
+                self.assertEqual(previous_output.read_text(encoding="utf-8"), "previous output")
+                self.assertTrue((previous_output.parent / "doc.html").is_file())
+                self.assert_template_is_clean()
 
 
 if __name__ == "__main__":

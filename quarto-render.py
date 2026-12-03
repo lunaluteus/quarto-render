@@ -121,7 +121,7 @@ environment variables:
     
     # Strip quotes from environment variables if present
     project_dir_str = project_dir_str.strip('"').strip("'")
-    output_dir = Path(output_dir_str.strip('"').strip("'")) if output_dir_str else None
+    output_dir = Path(output_dir_str.strip('"').strip("'")).resolve() if output_dir_str else None
     
     # Validate source document
     source_file = Path(args.document).absolute()
@@ -168,7 +168,11 @@ environment variables:
                 parser.exit(1, f"Error: {error}\n")
 
             # A dedicated output folder may contain artifacts from previous renders.
-            if output_dir is not None and output_dir != Path(".") and rel_path.is_relative_to(output_dir):
+            if (
+                output_dir is not None
+                and output_dir != source_dir
+                and resource_path.parent.resolve().is_relative_to(output_dir)
+            ):
                 print(f"Ignoring resource '{rel_path}' inside output directory", file=sys.stderr)
                 continue
 
@@ -258,9 +262,8 @@ environment variables:
                 sys.exit(result.returncode)
 
             if output_dir is not None and project_output_dir.exists():
-                dest_output_dir = source_dir / output_dir
-                print(f"Copying rendered output to '{dest_output_dir}' (overwriting existing files)", file=status_stream)
-                shutil.copytree(project_output_dir, dest_output_dir, dirs_exist_ok=True)
+                print(f"Copying rendered output to '{output_dir}' (overwriting existing files)", file=status_stream)
+                shutil.copytree(project_output_dir, output_dir, dirs_exist_ok=True)
             elif not output_to_stdout:
                 print("No output produced by quarto", file=status_stream)
         
