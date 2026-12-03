@@ -121,7 +121,7 @@ environment variables:
     matches = set()
     if args.resources:
         for resource in args.resources:
-            resource_path = Path(resource).resolve()
+            resource_path = Path(resource).absolute()
             if not resource_path.exists():
                 print(f"Warning: Resource '{resource}' does not exist, skipping", file=sys.stderr)
                 continue
@@ -129,7 +129,10 @@ environment variables:
                 print(f"Warning: Resource '{resource}' is not a file, skipping", file=sys.stderr)
                 continue
 
-            rel_path = get_relative_path(resource_path, source_dir)
+            rel_path = get_relative_path(resource_path.resolve(), source_dir)
+            # Keep in-tree symlink names used by links and includes in the document.
+            if resource_path.is_relative_to(source_dir) and ".." not in resource_path.parts:
+                rel_path = resource_path.relative_to(source_dir)
 
             # Check if the file is inside the output directory
             try:
