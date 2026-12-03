@@ -95,15 +95,15 @@ class QuartoRenderTest(unittest.TestCase):
         self.assert_template_is_clean()
 
     def test_stdout_render_needs_no_output_directory(self):
-        def render(command, cwd, **kwargs):
-            self.assertEqual(command[-2:], ["--output", "-"])
-            return self.render_output(command, cwd)
+        for args in (("--output", "-"), ("-o", "-"), ("--output=-",), ("-o=-",)):
+            with self.subTest(args=args):
+                def render(command, cwd, **kwargs):
+                    self.assertEqual(command[-len(args):], list(args))
+                    return self.render_output(command, cwd)
 
-        self.assertEqual(
-            self.run_renderer("--output", "-", render=render, configure_output=False), 0
-        )
-        self.assertFalse((self.source / "_site").exists())
-        self.assert_template_is_clean()
+                self.assertEqual(self.run_renderer(*args, render=render, configure_output=False), 0)
+                self.assertFalse((self.source / "_site").exists())
+                self.assert_template_is_clean()
 
     def test_stages_linked_document_at_its_requested_path(self):
         link = self.source / "linked.qmd"

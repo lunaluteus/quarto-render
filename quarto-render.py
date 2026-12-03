@@ -100,7 +100,7 @@ environment variables:
     args, quarto_args = parser.parse_known_args()
     args.quarto_args = quarto_args
     output_to_stdout = any(
-        arg == "--output=-"
+        arg in ("--output=-", "-o=-")
         or (arg in ("--output", "-o") and quarto_args[index + 1:index + 2] == ["-"])
         for index, arg in enumerate(quarto_args)
     )
