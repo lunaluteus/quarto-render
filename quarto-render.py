@@ -91,7 +91,7 @@ environment variables:
     
     # Strip quotes from environment variables if present
     project_dir_str = project_dir_str.strip('"').strip("'")
-    output_dir_str = output_dir_str.strip('"').strip("'")
+    output_dir = Path(output_dir_str.strip('"').strip("'"))
     
     # Validate source document
     source_file = Path(args.document).resolve()
@@ -140,14 +140,10 @@ environment variables:
             if resource_path.is_relative_to(source_dir) and ".." not in resource_path.parts:
                 rel_path = resource_path.relative_to(source_dir)
 
-            # Check if the file is inside the output directory
-            try:
-                rel_path.relative_to(output_dir_str)
+            # A dedicated output folder may contain artifacts from previous renders.
+            if output_dir != Path(".") and rel_path.is_relative_to(output_dir):
                 print(f"Ignoring resource '{rel_path}' inside output directory", file=sys.stderr)
                 continue
-            except ValueError:
-                # File is not inside output directory, proceed normally
-                pass
 
             matches.add(str(rel_path))
     
@@ -237,7 +233,7 @@ environment variables:
                 sys.exit(result.returncode)
 
             if project_output_dir.exists():
-                dest_output_dir = source_dir / output_dir_str
+                dest_output_dir = source_dir / output_dir
                 print(f"Copying rendered output to '{dest_output_dir}' (overwriting existing files)")
                 shutil.copytree(project_output_dir, dest_output_dir, dirs_exist_ok=True)
             else:
