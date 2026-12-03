@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 
 def get_relative_path(file_path: Path, root_dir: Path) -> Path:
     """
-    Get the relative path of a file from the root directory.
-    Raises an error if the file is outside the root directory.
+    Get the staging path of a file relative to the root directory.
+    Preserve in-tree links' names and reject targets outside the root directory.
     
     Args:
         file_path: Absolute path to the file
@@ -24,10 +24,15 @@ def get_relative_path(file_path: Path, root_dir: Path) -> Path:
     Raises:
         ValueError: If file_path is outside root_dir
     """
+    resolved_path = file_path.resolve()
     try:
-        return file_path.relative_to(root_dir)
+        resolved_relative = resolved_path.relative_to(root_dir)
     except ValueError:
-        raise ValueError(f"File '{file_path}' is outside the root directory '{root_dir}'")
+        raise ValueError(f"File '{resolved_path}' is outside the root directory '{root_dir}'") from None
+
+    if file_path.is_relative_to(root_dir) and ".." not in file_path.parts:
+        return file_path.relative_to(root_dir)
+    return resolved_relative
 
 
 def remove_empty_directory(directory: Path):
@@ -100,7 +105,7 @@ environment variables:
     output_dir = Path(output_dir_str.strip('"').strip("'"))
     
     # Validate source document
-    source_file = Path(args.document).resolve()
+    source_file = Path(args.document).absolute()
     if not source_file.exists():
         print(f"Error: File '{source_file}' does not exist", file=sys.stderr)
         sys.exit(1)
@@ -139,12 +144,9 @@ environment variables:
                 continue
 
             try:
-                rel_path = get_relative_path(resource_path.resolve(), source_dir)
+                rel_path = get_relative_path(resource_path, source_dir)
             except ValueError as error:
                 parser.exit(1, f"Error: {error}\n")
-            # Keep in-tree symlink names used by links and includes in the document.
-            if resource_path.is_relative_to(source_dir) and ".." not in resource_path.parts:
-                rel_path = resource_path.relative_to(source_dir)
 
             # A dedicated output folder may contain artifacts from previous renders.
             if output_dir != Path(".") and rel_path.is_relative_to(output_dir):

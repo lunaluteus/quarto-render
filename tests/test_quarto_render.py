@@ -25,7 +25,7 @@ class QuartoRenderTest(unittest.TestCase):
         self.template_output = self.project / "_site" / "existing.html"
         self.template_output.write_text("template output", encoding="utf-8")
 
-    def run_renderer(self, *args, render):
+    def run_renderer(self, *args, render, document="doc.qmd"):
         main = runpy.run_path(str(SCRIPT))["main"]
         with (
             chdir(self.source),
@@ -33,7 +33,7 @@ class QuartoRenderTest(unittest.TestCase):
                 "QUARTO_RENDER_PROJECT_DIR": str(self.project),
                 "QUARTO_RENDER_OUTPUT_DIR": "_site",
             }),
-            patch.object(sys, "argv", [str(SCRIPT), "doc.qmd", *args]),
+            patch.object(sys, "argv", [str(SCRIPT), document, *args]),
             patch("subprocess.run", side_effect=render),
             redirect_stdout(StringIO()),
             redirect_stderr(StringIO()),
@@ -71,6 +71,22 @@ class QuartoRenderTest(unittest.TestCase):
 
         self.assertEqual(self.run_renderer(render=render), 7)
         self.assertFalse((self.source / "_site").exists())
+        self.assert_template_is_clean()
+
+    def test_stages_linked_document_at_its_requested_path(self):
+        link = self.source / "linked.qmd"
+        try:
+            link.symlink_to("doc.qmd")
+        except (OSError, NotImplementedError):
+            self.skipTest("File symlinks are unavailable")
+
+        def render(command, cwd, **kwargs):
+            self.assertEqual(Path(command[2]), Path("linked.qmd"))
+            self.assertEqual((cwd / "linked.qmd").read_text(encoding="utf-8"), "# Document\n")
+            self.assertFalse((cwd / "linked.qmd").is_symlink())
+            return subprocess.CompletedProcess(command, 0)
+
+        self.assertEqual(self.run_renderer(document="linked.qmd", render=render), 0)
         self.assert_template_is_clean()
 
     def test_output_alongside_document_keeps_requested_resource(self):
