@@ -104,11 +104,12 @@ environment variables:
     # Use parse_known_args to capture all unknown args as quarto options
     args, quarto_args = parser.parse_known_args()
     args.quarto_args = quarto_args
-    output_to_stdout = any(
-        arg in ("--output=-", "-o=-")
-        or (arg in ("--output", "-o") and quarto_args[index + 1:index + 2] == ["-"])
-        for index, arg in enumerate(quarto_args)
-    )
+    output_to_stdout = False
+    for index, arg in enumerate(quarto_args):
+        if arg in ("--output", "-o"):
+            output_to_stdout = quarto_args[index + 1:index + 2] == ["-"]
+        elif arg.startswith(("--output=", "-o=")):
+            output_to_stdout = arg.partition("=")[2] == "-"
     status_stream = sys.stderr if output_to_stdout else sys.stdout
     
     # Get environment variables

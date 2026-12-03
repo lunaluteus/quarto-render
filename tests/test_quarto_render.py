@@ -105,6 +105,15 @@ class QuartoRenderTest(unittest.TestCase):
                 self.assertFalse((self.source / "_site").exists())
                 self.assert_template_is_clean()
 
+    def test_final_file_output_requires_an_output_directory(self):
+        def render(*args, **kwargs):
+            self.fail("Rendering should stop before staging when the output directory is missing")
+
+        for args in (("-o", "-", "--output", "named.html"), ("--output=-", "-o=named.html")):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_renderer(*args, render=render, configure_output=False), 1)
+                self.assertFalse((self.project / "doc.qmd").exists())
+
     def test_stages_linked_document_at_its_requested_path(self):
         link = self.source / "linked.qmd"
         try:
