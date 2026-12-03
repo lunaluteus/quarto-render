@@ -107,7 +107,10 @@ environment variables:
     orig_dir = Path.cwd()
     
     # Calculate relative path of source file from current directory
-    source_file_rel = get_relative_path(source_file, orig_dir)
+    try:
+        source_file_rel = get_relative_path(source_file, orig_dir)
+    except ValueError as error:
+        parser.exit(1, f"Error: {error}\n")
 
     source_dir = orig_dir
     
@@ -129,7 +132,10 @@ environment variables:
                 print(f"Warning: Resource '{resource}' is not a file, skipping", file=sys.stderr)
                 continue
 
-            rel_path = get_relative_path(resource_path.resolve(), source_dir)
+            try:
+                rel_path = get_relative_path(resource_path.resolve(), source_dir)
+            except ValueError as error:
+                parser.exit(1, f"Error: {error}\n")
             # Keep in-tree symlink names used by links and includes in the document.
             if resource_path.is_relative_to(source_dir) and ".." not in resource_path.parts:
                 rel_path = resource_path.relative_to(source_dir)
